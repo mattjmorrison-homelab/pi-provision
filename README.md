@@ -57,6 +57,8 @@ Manually triggered via `workflow_dispatch` in GitHub. Choose an action and (exce
 
 `install-node-exporter.sh`, `join-node.sh`, and `label-node.sh` are only reachable via `provision` now — they aren't direct-dispatch options.
 
+A `mode` input (`upgrade`/`dist-upgrade`, default `upgrade`) also applies only to `apply-updates.sh` — GitHub Actions always shows every input regardless of the chosen action, so just ignore it for the other two. `mode: upgrade` runs exactly as before, ungated. `mode: dist-upgrade` additionally runs `scripts/simulate-updates.sh` first (a non-mutating dry run whose output, including any packages that would be *removed*, lands in the job log/summary) and then pauses for manual approval in the `pi-dist-upgrade-approval` GitHub Environment — a `pi-update-approvers` team member must click Approve in the Actions UI before the real `dist-upgrade` runs.
+
 To add a new Pi: add it to `admin-openbao`'s `locals.tf`, `pi-fleet`'s `fleet.yaml`, and this repo's `fleet/<name>/provision.sh` first, then dispatch against it here.
 
 ## CI/automation mode
@@ -72,7 +74,8 @@ All scripts support non-interactive mode when run from CI by setting environment
 
 **Optional:**
 - `LABEL` — for `scripts/label-node.sh`, defaults to `hardware=serial-hdmi`
-- `PI_NAME` — for `scripts/check-updates.sh` and `scripts/apply-updates.sh`, defaults to the hostname from `$PI_SSH`
+- `PI_NAME` — for `scripts/check-updates.sh`, `scripts/apply-updates.sh`, and `scripts/simulate-updates.sh`, defaults to the hostname from `$PI_SSH`
+- `MODE` — `upgrade` or `dist-upgrade`, for `scripts/apply-updates.sh` (defaults to `upgrade`) and `scripts/simulate-updates.sh` (defaults to `dist-upgrade`)
 
 Each workflow run signs its own ephemeral SSH key/certificate through OpenBao's SSH CA via GitHub OIDC (no static per-Pi key stored anywhere) and fetches the shared k3s join token from `homelab/pi/k3s-join-token` using Kubernetes ServiceAccount auth and the `pi-provision-deploy` role (pre-provisioned in `admin-openbao`) — that token fetch is unrelated to SSH access and unchanged from before.
 
@@ -161,6 +164,22 @@ bash scripts/apply-updates.sh
 
 Prompts for the Pi's SSH target and confirms the action (since this actually installs packages), then runs `apt-get upgrade -y` and refreshes the `node_apt_upgrades_pending` metric so the alert clears.
 
-Available via the `Adhoc` workflow for one-off manual deployments when you've decided it's a good time to upgrade a Pi.
+Set `MODE=dist-upgrade` to run `apt-get dist-upgrade -y` instead, which can resolve upgrades that plain `upgrade` skips but can also *remove* packages to do it — the interactive confirmation prompt calls this out explicitly when `MODE=dist-upgrade` is set.
+
+Available via the `Adhoc` workflow for one-off manual deployments when you've decided it's a good time to upgrade a Pi. There, `mode: dist-upgrade` is gated behind a dry-run preview (`scripts/simulate-updates.sh`) and a required approval in the `pi-dist-upgrade-approval` environment before this script actually runs — see the Adhoc workflow section above.
+
+**Requires:** The `/etc/sudoers.d/pi-provision` NOPASSWD entry. Run `scripts/install-node-exporter.sh` or `scripts/label-node.sh` against the Pi first if you haven't already.
+
+## Preview a dist-upgrade
+
+Run this to see exactly what `apt-get dist-upgrade` would do on a Pi, without installing or removing anything:
+
+```bash
+MODE=dist-upgrade bash scripts/simulate-updates.sh
+```
+
+Prompts for the Pi's SSH target, then runs apt's own `-s` (simulate) flag and prints the full output. Also accepts `MODE=upgrade` for parity with `apply-updates.sh`, though `dist-upgrade` is the default here since that's the mode worth previewing before approving. Any package the simulation would *remove* (apt's `Remv` lines) gets printed again under a `::warning::` annotation so it's impossible to miss in the GitHub Actions job summary. Never installs or removes anything itself — notify-only, like `check-updates.sh`.
+
+This is the dry-run step the `Adhoc` workflow runs automatically before the `pi-dist-upgrade-approval` gate when `apply-updates.sh` is dispatched with `mode: dist-upgrade`.
 
 **Requires:** The `/etc/sudoers.d/pi-provision` NOPASSWD entry. Run `scripts/install-node-exporter.sh` or `scripts/label-node.sh` against the Pi first if you haven't already.
