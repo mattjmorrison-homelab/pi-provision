@@ -11,6 +11,8 @@
 # of those against a Pi before this one.
 set -euo pipefail
 
+MODE="${MODE:-upgrade}"
+
 if [[ -z "${PI_SSH:-}" ]]; then
   read -rp "Pi SSH target (e.g. pi@nodename.local): " PI_SSH
 
@@ -21,7 +23,10 @@ if [[ -z "${PI_SSH:-}" ]]; then
 
   echo ""
   echo "Target node: $PI_SSH"
-  echo "This will run 'apt-get upgrade -y' -- packages will actually be installed."
+  echo "This will run 'apt-get $MODE -y' -- packages will actually be installed."
+  if [[ "$MODE" == "dist-upgrade" ]]; then
+    echo "dist-upgrade may also REMOVE packages to resolve upgrades, not just install them."
+  fi
   read -rp "Continue? [y/N] " CONFIRM
   if [[ "$CONFIRM" != "y" && "$CONFIRM" != "Y" ]]; then
     echo "Aborted."
@@ -38,11 +43,11 @@ if [[ -n "${SSH_KEY_FILE:-}" ]]; then
 fi
 
 echo "Applying updates on $PI_SSH..."
-ssh -t "${SSH_OPTS[@]}" "$PI_SSH" "sudo PI_NAME='${PI_NAME}' bash -s" <<'EOF'
+ssh -t "${SSH_OPTS[@]}" "$PI_SSH" "sudo PI_NAME='${PI_NAME}' MODE='${MODE}' bash -s" <<'EOF'
 set -euo pipefail
 
 apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
+DEBIAN_FRONTEND=noninteractive apt-get "$MODE" -y
 
 COUNT="$(apt list --upgradable 2>/dev/null | grep -vc '^Listing' || true)"
 echo "Upgradable packages remaining on ${PI_NAME}: ${COUNT}"

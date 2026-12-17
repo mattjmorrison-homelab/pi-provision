@@ -39,7 +39,8 @@ setup() {
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
   grep -q "apt-get update" "$CAPTURE_DIR/ssh.stdin"
-  grep -q "DEBIAN_FRONTEND=noninteractive apt-get upgrade -y" "$CAPTURE_DIR/ssh.stdin"
+  grep -q 'DEBIAN_FRONTEND=noninteractive apt-get "\$MODE" -y' "$CAPTURE_DIR/ssh.stdin"
+  grep -q "MODE='upgrade'" "$CAPTURE_DIR/ssh.calls"
 }
 
 @test "remote heredoc refreshes the metric after upgrading" {
@@ -47,4 +48,26 @@ setup() {
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
   grep -q "node_apt_upgrades_pending" "$CAPTURE_DIR/ssh.stdin"
+}
+
+@test "runs apt-get dist-upgrade when MODE=dist-upgrade is set" {
+  export PI_SSH="pi@testhost"
+  export MODE="dist-upgrade"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  grep -q "MODE='dist-upgrade'" "$CAPTURE_DIR/ssh.calls"
+  grep -q 'DEBIAN_FRONTEND=noninteractive apt-get "\$MODE" -y' "$CAPTURE_DIR/ssh.stdin"
+}
+
+@test "warns about possible removals in the confirmation prompt when MODE=dist-upgrade" {
+  export MODE="dist-upgrade"
+  run bash -c "printf 'pi@testhost\nn\n' | MODE='$MODE' bash '$SCRIPT'"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"REMOVE"* ]]
+}
+
+@test "default-mode confirmation prompt does not warn about removals" {
+  run bash -c "printf 'pi@testhost\nn\n' | bash '$SCRIPT'"
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"REMOVE"* ]]
 }

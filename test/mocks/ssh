@@ -9,6 +9,11 @@ case "$*" in
     ;;
   *"systemctl is-enabled dphys-swapfile"*)
     ;;
+  "-t "*)
+    ;;
+  *"MODE="*)
+    printf '%s\n' "${MOCK_SIMULATE_OUTPUT:-Inst fake-pkg [1.0] (2.0 Debian:stable [arm64])}"
+    ;;
   *)
     ;;
 esac
