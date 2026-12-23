@@ -39,7 +39,7 @@ tasks:
 
   - script: label-node.sh
     trigger: adhoc
-    targets: [pi5-8]
+    targets: [pi5-16]
     env:
       LABEL: "hardware=serial-hdmi"
 
